@@ -59,8 +59,8 @@ func (c *Cmd) executeSimpleAlias(alias *config.ParsedAlias, args []string, name 
 
 	command := tokenize(processedCommands[0])
 	if len(alias.Placeholders) == 0 {
-		// No placeholders, forward user arguments
-		return c.Route(append([]string{command[0]}, args...))
+		// No placeholders: append user arguments to the expanded alias command.
+		return c.Route(append(command, args...))
 	}
 	// Placeholders were processed, use the processed command
 	return c.Route(command)
