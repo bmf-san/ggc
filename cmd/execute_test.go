@@ -8,6 +8,17 @@ import (
 	"github.com/bmf-san/ggc/v8/internal/testutil"
 )
 
+// commitCaptureClient records commit messages passed to the git client.
+type commitCaptureClient struct {
+	*testutil.MockGitClient
+	messages []string
+}
+
+func (m *commitCaptureClient) Commit(msg string) error {
+	m.messages = append(m.messages, msg)
+	return nil
+}
+
 func TestExecute_BasicCommands(t *testing.T) {
 	cases := []struct {
 		name string
@@ -336,6 +347,32 @@ func TestExecute_PlaceholderEdgeCases(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 		})
+	}
+}
+
+func TestExecute_AliasArgKeepsNamedPlaceholderText(t *testing.T) {
+	client := &commitCaptureClient{MockGitClient: testutil.NewMockGitClient()}
+	configManager := config.NewConfigManager(client)
+	cfg := configManager.GetConfig()
+	cfg.Aliases = map[string]interface{}{
+		"commit-msg": "commit -m '{0}'",
+	}
+
+	c, err := NewCmd(client, configManager)
+	if err != nil {
+		t.Fatalf("NewCmd returned an unexpected error: %v", err)
+	}
+
+	const arg = "Release {date} build"
+	want := "-m " + arg
+	if err := c.Execute([]string{"commit-msg", arg}); err != nil {
+		t.Fatalf("Execute returned an unexpected error: %v", err)
+	}
+	if len(client.messages) != 1 {
+		t.Fatalf("Commit called %d times, want 1", len(client.messages))
+	}
+	if client.messages[0] != want {
+		t.Fatalf("commit message = %q, want %q", client.messages[0], want)
 	}
 }
 
