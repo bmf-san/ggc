@@ -1,6 +1,8 @@
 name: Dependabot auto-merge
 
-on: pull_request_target
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in
+# public repositories by default (https://gh.io/securely-using-pull_request_target).
+on: pull_request
 
 # Default token to no permissions; the auto-merge job below requests just
 # what it needs. Satisfies the Scorecard Token-Permissions check.
