@@ -8,6 +8,16 @@ import (
 	"github.com/bmf-san/ggc/v8/internal/testutil"
 )
 
+type deleteRecordingGitClient struct {
+	*testutil.MockGitClient
+	deleted []string
+}
+
+func (m *deleteRecordingGitClient) DeleteBranch(name string) error {
+	m.deleted = append(m.deleted, name)
+	return nil
+}
+
 // commitCaptureClient records commit messages passed to the git client.
 type commitCaptureClient struct {
 	*testutil.MockGitClient
@@ -85,6 +95,30 @@ func TestExecute_WithSimpleAliasAndArgs(t *testing.T) {
 
 	if err != nil {
 		t.Errorf("simple alias with args should not return error: %v", err)
+	}
+}
+
+func TestExecute_SimpleAliasPreservesFixedArguments(t *testing.T) {
+	mockClient := &deleteRecordingGitClient{MockGitClient: testutil.NewMockGitClient()}
+	configManager := config.NewConfigManager(mockClient)
+	_ = configManager.LoadConfig()
+
+	cfg := configManager.GetConfig()
+	cfg.Aliases = map[string]interface{}{
+		"bd": "branch delete",
+	}
+
+	c, err := NewCmd(mockClient, configManager)
+	if err != nil {
+		t.Fatalf("NewCmd returned an unexpected error: %v", err)
+	}
+
+	if err := c.Execute([]string{"bd", "old-branch"}); err != nil {
+		t.Fatalf("alias expansion returned an unexpected error: %v", err)
+	}
+
+	if len(mockClient.deleted) != 1 || mockClient.deleted[0] != "old-branch" {
+		t.Fatalf("alias 'bd' = %q with arg 'old-branch' deleted %v; want [old-branch]", "branch delete", mockClient.deleted)
 	}
 }
 
