@@ -112,7 +112,10 @@ func (c *Cmd) processPlaceholders(alias *config.ParsedAlias, args []string, alia
 	// Process each command
 	processedCommands := make([]string, len(alias.Commands))
 	for i, cmd := range alias.Commands {
-		processed := cmd
+		// Named placeholders belong to the alias template, not to user
+		// arguments. Resolve them before inserting arguments so text such
+		// as "{date}" supplied by the caller stays literal.
+		processed := c.replaceNamedPlaceholders(cmd)
 
 		// Replace positional placeholders {0}, {1}, etc.
 		for j := 0; j <= alias.MaxPositionalArg; j++ {
@@ -123,10 +126,6 @@ func (c *Cmd) processPlaceholders(alias *config.ParsedAlias, args []string, alia
 				}
 			}
 		}
-
-		// Replace well-known named placeholders. These do not consume args;
-		// they are derived from the current repo / config / time.
-		processed = c.replaceNamedPlaceholders(processed)
 
 		processedCommands[i] = processed
 	}
