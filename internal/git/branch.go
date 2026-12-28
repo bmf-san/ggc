@@ -61,6 +61,17 @@ func splitBranchLines(out []byte) []string {
 	return strings.Split(trimmed, "\n")
 }
 
+// splitBranchMarker separates the two-column marker that `git branch` prints
+// in front of each name: "*" for the current branch and "+" for a branch
+// checked out in another worktree. marker is 0 when there is none.
+func splitBranchMarker(line string) (rest string, marker byte) {
+	l := strings.TrimSpace(line)
+	if len(l) >= 2 && (l[0] == '*' || l[0] == '+') && l[1] == ' ' {
+		return strings.TrimSpace(l[2:]), l[0]
+	}
+	return l, 0
+}
+
 func (c *Client) normalizeBranchName(name string) (string, error) {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
@@ -179,9 +190,11 @@ func (c *Client) ListMergedBranches() ([]string, error) {
 	branches := splitBranchLines(out)
 	result := []string{}
 	for _, branch := range branches {
-		branch = strings.TrimSpace(branch)
-		if branch != "" && !strings.HasPrefix(branch, "*") {
-			result = append(result, branch)
+		name, marker := splitBranchMarker(branch)
+		// Skip the current branch and branches checked out in other
+		// worktrees: neither can be deleted.
+		if name != "" && marker == 0 && !strings.HasPrefix(name, "*") {
+			result = append(result, name)
 		}
 	}
 	return result, nil
@@ -402,8 +415,7 @@ func (c *Client) BranchesContaining(commit string) ([]string, error) {
 	lines := splitBranchLines(out)
 	res := []string{}
 	for _, l := range lines {
-		l = strings.TrimSpace(l)
-		name := strings.TrimSpace(strings.TrimPrefix(l, "* "))
+		name, _ := splitBranchMarker(l)
 		if name != "" {
 			res = append(res, name)
 		}
@@ -418,13 +430,8 @@ func parseBranchVVLine(line string) BranchInfo {
 	//   feature 5d6e7f8 [origin/feature] Another message
 	//   local    abcdef0 Commit without upstream
 	info := BranchInfo{}
-	l := line
-	if strings.HasPrefix(l, "*") {
-		info.IsCurrentBranch = true
-		l = strings.TrimSpace(l[1:])
-	} else {
-		l = strings.TrimSpace(l)
-	}
+	l, marker := splitBranchMarker(line)
+	info.IsCurrentBranch = marker == '*'
 
 	// Split into tokens first to grab name and sha
 	fields := strings.Fields(l)

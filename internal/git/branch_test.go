@@ -695,3 +695,54 @@ func TestClient_ListMergedBranches(t *testing.T) {
 		})
 	}
 }
+
+// Branches checked out in another worktree are prefixed with "+ " by
+// `git branch`. The marker must never leak into branch names.
+func TestClient_ListMergedBranches_SkipsWorktreeBranches(t *testing.T) {
+	c := &Client{execCommand: func(_ string, _ ...string) *exec.Cmd {
+		return fakeExecCommand("+ wt-branch\n* main\n  feature/done\n")
+	}}
+	got, err := c.ListMergedBranches()
+	if err != nil {
+		t.Fatalf("ListMergedBranches error: %v", err)
+	}
+	if !slices.Equal(got, []string{"feature/done"}) {
+		t.Errorf("unexpected branches: %v", got)
+	}
+}
+
+func TestClient_BranchesContaining_WorktreeMarker(t *testing.T) {
+	c := &Client{execCommand: func(_ string, _ ...string) *exec.Cmd {
+		return fakeExecCommand("+ wt-branch\n* main\n  feature")
+	}}
+	got, err := c.BranchesContaining("abc123")
+	if err != nil {
+		t.Fatalf("BranchesContaining error: %v", err)
+	}
+	if !slices.Equal(got, []string{"wt-branch", "main", "feature"}) {
+		t.Errorf("unexpected branches: %v", got)
+	}
+}
+
+func TestClient_ListBranchesVerbose_WorktreeMarker(t *testing.T) {
+	output := `+ wt-branch 1583409 (/tmp/wt) init
+* main      1583409 init
+  feature   1583409 [origin/feature] Add feature`
+	c := &Client{execCommand: func(_ string, _ ...string) *exec.Cmd {
+		return fakeExecCommand(output)
+	}}
+	infos, err := c.ListBranchesVerbose()
+	if err != nil {
+		t.Fatalf("ListBranchesVerbose error: %v", err)
+	}
+	if len(infos) != 3 {
+		t.Fatalf("expected 3 branches, got %d: %+v", len(infos), infos)
+	}
+	wt := infos[0]
+	if wt.Name != "wt-branch" || wt.LastCommitSHA != "1583409" || wt.IsCurrentBranch {
+		t.Errorf("unexpected worktree branch info: %+v", wt)
+	}
+	if !infos[1].IsCurrentBranch || infos[1].Name != "main" {
+		t.Errorf("unexpected main info: %+v", infos[1])
+	}
+}
